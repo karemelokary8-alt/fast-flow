@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نظام حضور الامتحان</title>
+<meta name="claude:search" content="نظام حضور الامتحان: يفتح كاميرا التابلت لمسح رمز QR الخاص بالطالب ويسجل دخوله خلال ثوانٍ، ثم يعرض لوحة متابعة بأسماء الطلاب ولجانهم وأوقات الدخول مع زر للإبلاغ عن اشتباه بالغش لكل طالب. يضم أيضًا مولّد رموز QR تجريبية للاختبار بدون طباعة، والبيانات محفوظة على هذا الجهاز فلا تُمسح عند إغلاق الصفحة. تصميم داكن بطابع رسمي أكاديمي، عربي من اليمين لليسار. يشبه أنظمة تسجيل الحضور بالباركود في الفعاليات.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0F1B2D; --surface:#16243A; --surface-2:#1D2E48; --line:#2A3C5A;
+    --ink:#E8ECF1; --ink-dim:#9FB0C7; --gold:#C9A227; --gold-dim:#8C7020;
+    --ok:#3FA34D; --alert:#D64545; --alert-dim:#4A2228;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ } }
+  :root[data-theme="dark"]{ }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:'Cairo',Tahoma,Arial,sans-serif;
+    padding-top:env(safe-area-inset-top,0px);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg);}
+  header{
+    position:sticky; top:0; padding-top:env(safe-area-inset-top,0px);
+    background:var(--bg); border-bottom:1px solid var(--line); z-index:5;
+  }
+  .header-inner{max-width:760px;margin:0 auto;padding:18px 20px 0;}
+  h1{font-size:20px; font-weight:900; margin:0 0 14px; letter-spacing:.2px;}
+  nav{display:flex; gap:4px; margin-bottom:-1px;}
+  nav button{
+    flex:1; background:none; border:none; color:var(--ink-dim); font-family:inherit;
+    font-size:15px; font-weight:700; padding:12px 10px; cursor:pointer;
+    border-bottom:3px solid transparent; transition:color .15s, border-color .15s;
+  }
+  nav button.active{color:var(--gold); border-bottom-color:var(--gold);}
+  main{max-width:760px; margin:0 auto; padding:22px 20px 60px;}
+  .panel{display:none;}
+  .panel.active{display:block;}
+
+  .scan-card{
+    background:var(--surface); border:1px solid var(--line); border-radius:14px;
+    padding:20px; max-width:420px; margin:0 auto;
+  }
+  .cam-frame{
+    position:relative; width:100%; aspect-ratio:1/1; border-radius:10px; overflow:hidden;
+    background:#081222; border:1px solid var(--line);
+  }
+  .cam-frame video{width:100%; height:100%; object-fit:cover; display:block;}
+  .cam-frame .guide{
+    position:absolute; inset:14%; border:2px solid var(--gold); border-radius:12px; opacity:.6;
+    pointer-events:none;
+  }
+  .cam-status{margin-top:12px; font-size:14px; color:var(--ink-dim); text-align:center; min-height:20px;}
+  .cam-off{
+    display:flex; align-items:center; justify-content:center; height:100%;
+    color:var(--ink-dim); font-size:14px; text-align:center; padding:20px;
+  }
+  button.primary{
+    width:100%; margin-top:14px; background:var(--gold); color:#1B1203; border:none;
+    font-family:inherit; font-weight:700; font-size:15px; padding:13px; border-radius:9px; cursor:pointer;
+  }
+  button.ghost{
+    width:100%; margin-top:10px; background:none; color:var(--ink-dim); border:1px solid var(--line);
+    font-family:inherit; font-weight:600; font-size:14px; padding:11px; border-radius:9px; cursor:pointer;
+  }
+
+  .result-card{
+    margin:16px auto 0; max-width:420px; background:var(--surface); border:1px solid var(--ok);
+    border-radius:12px; padding:16px 18px; animation:pop .25s ease;
+  }
+  .result-card.dup{border-color:var(--alert);}
+  @keyframes pop{from{transform:scale(.96);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .result-name{font-size:17px; font-weight:700;}
+  .result-row{display:flex; justify-content:space-between; font-size:13.5px; color:var(--ink-dim); margin-top:6px;}
+
+  .manual-toggle{text-align:center; margin-top:16px;}
+  .manual-toggle a{color:var(--gold-dim); font-size:13px; cursor:pointer; text-decoration:underline;}
+  .manual-form{max-width:420px; margin:14px auto 0; display:none; gap:10px; flex-direction:column;}
+  .manual-form.show{display:flex;}
+  .manual-form input{
+    background:var(--surface-2); border:1px solid var(--line); color:var(--ink);
+    font-family:inherit; font-size:14px; padding:11px 12px; border-radius:8px;
+  }
+  .manual-form input::placeholder{color:var(--ink-dim);}
+
+  table{width:100%; border-collapse:collapse; font-size:14px;}
+  th,td{padding:10px 8px; text-align:right; border-bottom:1px solid var(--line);}
+  th{color:var(--ink-dim); font-weight:600; font-size:12.5px;}
+  tr.flagged td{background:var(--alert-dim);}
+  .pill{display:inline-block; padding:3px 9px; border-radius:20px; font-size:12px; font-weight:700;}
+  .pill.ok{background:rgba(63,163,77,.15); color:var(--ok);}
+  .pill.flag{background:rgba(214,69,69,.2); color:#F19B9B;}
+  .flag-btn{
+    background:none; border:1px solid var(--alert); color:#F19B9B; font-family:inherit;
+    font-size:12.5px; font-weight:700; padding:5px 10px; border-radius:7px; cursor:pointer;
+  }
+  .flag-btn.active{background:var(--alert); color:#fff;}
+  .empty{color:var(--ink-dim); font-size:14px; text-align:center; padding:40px 10px;}
+  .stats{display:flex; gap:10px; margin-bottom:16px;}
+  .stat{flex:1; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px 14px;}
+  .stat b{display:block; font-size:22px; color:var(--gold);}
+  .stat span{font-size:12.5px; color:var(--ink-dim);}
+  .table-wrap{overflow-x:auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:4px 10px;}
+  .note{font-size:12.5px; color:var(--ink-dim); margin-top:14px; line-height:1.7;}
+  code{background:var(--surface-2); padding:1px 6px; border-radius:5px; font-size:12px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <h1>نظام حضور الامتحان</h1>
+    <nav>
+      <button class="active" data-view="scan">تسجيل الدخول</button>
+      <button data-view="board">لوحة المتابعة</button>
+      <button data-view="generate">توليد QR تجريبي</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <section class="panel active" id="panel-scan">
+    <div class="scan-card">
+      <div class="cam-frame" id="camFrame">
+        <div class="cam-off" id="camOff">اضغط «تشغيل الكاميرا» لبدء مسح رمز QR</div>
+        <video id="video" playsinline muted style="display:none;"></video>
+        <div class="guide" id="guide" style="display:none;"></div>
+      </div>
+      <div class="cam-status" id="camStatus"></div>
+      <button class="primary" id="camToggle">تشغيل الكاميرا</button>
+      <label class="primary" id="photoBtn" style="display:block;text-align:center;cursor:pointer;background:none;color:var(--gold);border:1px solid var(--gold);">تصوير الرمز بكاميرا الجهاز<input type="file" id="photoIn" accept="image/*" capture="environment" style="display:none;"></label>
+
+      <div class="manual-toggle"><a id="manualLink">أو أدخل بيانات الطالب يدويًا للتجربة</a></div>
+      <div class="manual-form" id="manualForm">
+        <input id="mName" placeholder="اسم الطالب">
+        <input id="mCommittee" placeholder="رقم اللجنة">
+        <input id="mPhone" placeholder="رقم تليفون الطالب">
+        <input id="mGuardian" placeholder="رقم تليفون ولي الأمر">
+        <button class="ghost" id="mSubmit">تسجيل الدخول يدويًا</button>
+      </div>
+    </div>
+
+    <div id="resultHost"></div>
+
+    <p class="note">
+      يتوقع الموقع أن يحمل رمز QR بيانات الطالب بصيغة JSON، مثال:<br>
+      <code>{"name":"محمد علي","committee":"12","phone":"01000000000","guardianPhone":"01111111111"}</code>
+    </p>
+  </section>
+
+  <section class="panel" id="panel-board">
+    <div class="stats">
+      <div class="stat"><b id="statTotal">0</b><span>إجمالي الحضور</span></div>
+      <div class="stat"><b id="statFlag">0</b><span>حالات اشتباه</span></div>
+    </div>
+    <div class="table-wrap">
+      <table id="boardTable">
+        <thead>
+          <tr><th>الاسم</th><th>اللجنة</th><th>وقت الدخول</th><th>الحالة</th><th></th></tr>
+        </thead>
+        <tbody id="boardBody"></tbody>
+      </table>
+      <div class="empty" id="boardEmpty">لا يوجد طلاب مسجلين حتى الآن</div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-generate">
+    <div class="scan-card" style="max-width:420px;">
+      <div class="manual-form show" style="display:flex;">
+        <input id="gName" placeholder="اسم الطالب">
+        <input id="gCommittee" placeholder="رقم اللجنة">
+        <input id="gPhone" placeholder="رقم تليفون الطالب">
+        <input id="gGuardian" placeholder="رقم تليفون ولي الأمر">
+        <button class="primary" id="gGenerate" style="margin-top:4px;">توليد رمز QR</button>
+      </div>
+      <div id="qrHost" style="display:flex; justify-content:center; margin-top:18px; background:#fff; border-radius:10px; padding:16px; min-height:60px;"></div>
+      <p class="note">في تبويب «تسجيل الدخول» شغّل الكاميرا ووجّهها نحو الرمز، فيتسجّل حضور الطالب تلقائيًا ويظهر في لوحة المتابعة.</p>
+    </div>
+  </section>
+
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsqr/1.4.0/jsQR.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(function(){
+  var students = [];
+  var seenKeys = {};
+  var streaming = false, rafId = null, stream = null;
+
+  var video = document.getElementById('video');
+  var camOff = document.getElementById('camOff');
+  var guide = document.getElementById('guide');
+  var camToggle = document.getElementById('camToggle');
+  var camStatus = document.getElementById('camStatus');
+  var resultHost = document.getElementById('resultHost');
+  var manualLink = document.getElementById('manualLink');
+  var manualForm = document.getElementById('manualForm');
+
+  var canvas = document.createElement('canvas');
+  var ctx = canvas.getContext('2d', {willReadFrequently:true});
+
+  function switchView(name){
+    document.querySelectorAll('nav button').forEach(function(b){
+      b.classList.toggle('active', b.dataset.view === name);
+    });
+    document.getElementById('panel-scan').classList.toggle('active', name==='scan');
+    document.getElementById('panel-board').classList.toggle('active', name==='board');
+    document.getElementById('panel-generate').classList.toggle('active', name==='generate');
+    if(name==='board') renderBoard();
+  }
+  document.querySelectorAll('nav button').forEach(function(b){
+    b.addEventListener('click', function(){ switchView(b.dataset.view); });
+  });
+
+  manualLink.addEventListener('click', function(){
+    manualForm.classList.toggle('show');
+  });
+  document.getElementById('mSubmit').addEventListener('click', function(){
+    var name = document.getElementById('mName').value.trim();
+    var committee = document.getElementById('mCommittee').value.trim();
+    var phone = document.getElementById('mPhone').value.trim();
+    var guardian = document.getElementById('mGuardian').value.trim();
+    if(!name || !committee){
+      camStatus.textContent = 'اكتب اسم الطالب ورقم اللجنة على الأقل';
+      return;
+    }
+    checkIn({name:name, committee:committee, phone:phone, guardianPhone:guardian});
+    ['mName','mCommittee','mPhone','mGuardian'].forEach(function(id){ document.getElementById(id).value=''; });
+  });
+
+  camToggle.addEventListener('click', function(){
+    if(streaming){ stopCamera(); } else { startCamera(); }
+  });
+
+  document.getElementById('photoIn').addEventListener('change', function(e){
+    var f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if(!f) return;
+    camStatus.textContent = 'جارٍ قراءة الصورة…';
+    var im = new Image();
+    im.onload = function(){
+      var sc = Math.min(1, 1400 / Math.max(im.width, im.height));
+      canvas.width = Math.round(im.width * sc);
+      canvas.height = Math.round(im.height * sc);
+      ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(im.src);
+      var d = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      var code = jsQR(d.data, d.width, d.height, {inversionAttempts:'attemptBoth'});
+      if(code && code.data){ handleScan(code.data); camStatus.textContent = ''; }
+      else { camStatus.textContent = 'ما لقيتش رمز QR في الصورة — قرّب وصوّر تاني'; }
+    };
+    im.onerror = function(){ camStatus.textContent = 'تعذّر فتح الصورة'; };
+    im.src = URL.createObjectURL(f);
+  });
+
+  function startCamera(){
+    camStatus.textContent = 'جارٍ فتح الكاميرا…';
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
+      .then(function(s){
+        stream = s;
+        video.srcObject = s;
+        video.setAttribute('playsinline', true);
+        video.play();
+        video.style.display = 'block';
+        guide.style.display = 'block';
+        camOff.style.display = 'none';
+        camToggle.textContent = 'إيقاف الكاميرا';
+        streaming = true;
+        camStatus.textContent = 'وجّه رمز QR داخل الإطار';
+        rafId = requestAnimationFrame(tick);
+      })
+      .catch(function(){
+        camStatus.textContent = 'الكاميرا المباشرة محجوبة هنا — استخدم زر «تصوير الرمز بكاميرا الجهاز»';
+      });
+  }
+  function stopCamera(){
+    if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); }
+    streaming = false;
+    if(rafId) cancelAnimationFrame(rafId);
+    video.style.display = 'none';
+    guide.style.display = 'none';
+    camOff.style.display = 'flex';
+    camToggle.textContent = 'تشغيل الكاميرا';
+    camStatus.textContent = '';
+  }
+
+  var lastDecode = 0;
+  function tick(){
+    if(!streaming) return;
+    if(video.readyState === video.HAVE_ENOUGH_DATA){
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      var img = ctx.getImageData(0,0,canvas.width,canvas.height);
+      var code = jsQR(img.data, img.width, img.height, {inversionAttempts:'dontInvert'});
+      if(code && code.data && Date.now()-lastDecode > 1200){
+        lastDecode = Date.now();
+        handleScan(code.data);
+      }
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function handleScan(raw){
+    var data;
+    var lm = /#s-([a-z0-9]+)$/.exec(raw);
+    if(lm && db){
+      db.doc('students/'+lm[1]).get().then(function(snap){
+        if(snap.exists && snap.data().name){ checkIn(snap.data()); }
+        else { camStatus.textContent = 'الرمز غير معروف'; }
+      }).catch(function(){ camStatus.textContent = 'تعذّر قراءة الرمز'; });
+      return;
+    }
+    try{ data = JSON.parse(raw); }
+    catch(e){
+      camStatus.textContent = 'رمز QR غير مقروء بالصيغة المتوقعة';
+      return;
+    }
+    if(!data.name || !data.committee){
+      camStatus.textContent = 'بيانات الطالب في الرمز غير مكتملة';
+      return;
+    }
+    checkIn(data);
+  }
+
+  function checkIn(data){
+    var key = data.name + '|' + data.committee;
+    var dup = !!seenKeys[key];
+    if(!dup){
+      seenKeys[key] = true;
+      students.push({
+        name:data.name, committee:data.committee,
+        phone:data.phone||'', guardianPhone:data.guardianPhone||'',
+        time:new Date(), flagged:false, key:keyOf(data)
+      });
+      saveState();
+      dbSave(students[students.length-1]);
+    }
+    showResult(data, dup);
+    camStatus.textContent = streaming ? 'وجّه رمز QR داخل الإطار' : '';
+  }
+
+  function showResult(data, dup){
+    var card = document.createElement('div');
+    card.className = 'result-card' + (dup ? ' dup' : '');
+    card.innerHTML =
+      '<div class="result-name">'+escapeHtml(data.name)+'</div>'+
+      '<div class="result-row"><span>اللجنة</span><span>'+escapeHtml(data.committee)+'</span></div>'+
+      (data.phone ? '<div class="result-row"><span>تليفون الطالب</span><span>'+escapeHtml(data.phone)+'</span></div>' : '')+
+      '<div class="result-row"><span>'+(dup ? 'الحالة' : 'الوقت')+'</span><span>'+
+        (dup ? 'مسجل دخوله من قبل' : new Date().toLocaleTimeString('ar-EG'))+'</span></div>';
+    resultHost.innerHTML = '';
+    resultHost.appendChild(card);
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  function renderBoard(){
+    var body = document.getElementById('boardBody');
+    var empty = document.getElementById('boardEmpty');
+    document.getElementById('statTotal').textContent = students.length;
+    document.getElementById('statFlag').textContent = students.filter(function(s){return s.flagged;}).length;
+    if(students.length === 0){
+      body.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    body.innerHTML = students.map(function(s, i){
+      return '<tr class="'+(s.flagged?'flagged':'')+'">'+
+        '<td>'+escapeHtml(s.name)+'</td>'+
+        '<td>'+escapeHtml(s.committee)+'</td>'+
+        '<td>'+s.time.toLocaleTimeString('ar-EG')+'</td>'+
+        '<td><span class="pill '+(s.flagged?'flag':'ok')+'">'+(s.flagged?'مشتبه به':'عادي')+'</span></td>'+
+        '<td><button class="flag-btn '+(s.flagged?'active':'')+'" data-i="'+i+'">'+
+          (s.flagged?'إلغاء الإبلاغ':'إبلاغ عن اشتباه')+'</button></td>'+
+      '</tr>';
+    }).join('');
+    body.querySelectorAll('.flag-btn').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var i = +btn.dataset.i;
+        students[i].flagged = !students[i].flagged;
+        saveState();
+        if(db && students[i].key){ db.doc('attendance/'+students[i].key).update({flagged:students[i].flagged}).catch(function(){}); }
+        renderBoard();
+      });
+    });
+  }
+
+  var STORAGE_KEY = 'examAttendanceState_v1';
+  function saveState(){
+    try{
+      var payload = students.map(function(s){
+        return {name:s.name, committee:s.committee, phone:s.phone, guardianPhone:s.guardianPhone,
+                time:s.time.toISOString(), flagged:s.flagged};
+      });
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    }catch(e){ /* storage unavailable — continue without persistence */ }
+  }
+  function loadState(){
+    try{
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+      var payload = JSON.parse(raw);
+      students = payload.map(function(s){
+        return {name:s.name, committee:s.committee, phone:s.phone||'', guardianPhone:s.guardianPhone||'',
+                time:new Date(s.time), flagged:!!s.flagged};
+      });
+      seenKeys = {};
+      students.forEach(function(s){ seenKeys[s.name+'|'+s.committee] = true; });
+    }catch(e){ students = []; seenKeys = {}; }
+  }
+
+  document.getElementById('gGenerate').addEventListener('click', function(){
+    var name = document.getElementById('gName').value.trim();
+    var committee = document.getElementById('gCommittee').value.trim();
+    var phone = document.getElementById('gPhone').value.trim();
+    var guardian = document.getElementById('gGuardian').value.trim();
+    var host = document.getElementById('qrHost');
+    if(!name || !committee){
+      host.innerHTML = '<div style="color:#555;font-size:13px;padding:10px;">اكتب الاسم ورقم اللجنة الأول</div>';
+      return;
+    }
+    var data = JSON.stringify({name:name, committee:committee, phone:phone, guardianPhone:guardian});
+    var sid = 's' + Math.random().toString(36).slice(2,8) + Date.now().toString(36).slice(-3);
+    try{
+      qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+      var qr = qrcode(0, 'M');
+      qr.addData(data);
+      qr.make();
+      host.innerHTML = qr.createImgTag(6, 8);
+    }catch(e){
+      host.innerHTML = '<div style="color:#b00;font-size:13px;padding:10px;">تعذّر توليد الرمز — حاول تاني</div>';
+    }
+  });
+
+  var db = null, hashDone = '';
+  var ARTIFACT_URL = 'https://claude.ai/artifact/KmodhVqKwRMeEX8ahq4pRV';
+  function keyOf(d){
+    var h = 5381, t = d.name + '|' + d.committee;
+    for(var i=0;i<t.length;i++){ h = ((h<<5)+h+t.charCodeAt(i))>>>0; }
+    return 'k' + h.toString(36);
+  }
+  function dbSave(s){
+    if(!db) return;
+    db.doc('attendance/'+s.key).set({name:s.name, committee:s.committee, phone:s.phone,
+      guardianPhone:s.guardianPhone, time:s.time.toISOString(), flagged:s.flagged}).catch(function(){});
+  }
+  function handleHash(){
+    var m = /^#s-([a-z0-9]+)$/.exec(location.hash);
+    if(!m || !db || hashDone === m[1]) return;
+    hashDone = m[1];
+    camStatus.textContent = 'جارٍ تسجيل الحضور…';
+    db.doc('students/'+m[1]).get().then(function(snap){
+      if(!snap.exists){ camStatus.textContent = 'الرمز غير معروف'; return; }
+      checkIn(snap.data());
+    }).catch(function(){ camStatus.textContent = 'تعذّر تسجيل الحضور — حاول تاني'; });
+  }
+  window.addEventListener('hashchange', handleHash);
+  loadState();
+  if(window.claude && claude.use){
+    claude.use('db').then(function(d){
+      if(!d) return;
+      db = d;
+      db.collection('attendance').onSnapshot(function(snap){
+        students = snap.docs.map(function(x){
+          var v = x.data();
+          return {key:x.id, name:v.name, committee:v.committee, phone:v.phone||'',
+                  guardianPhone:v.guardianPhone||'', time:new Date(v.time), flagged:!!v.flagged};
+        }).sort(function(a,b){ return a.time - b.time; });
+        seenKeys = {};
+        students.forEach(function(x){ seenKeys[x.name+'|'+x.committee] = true; });
+        if(document.getElementById('panel-board').classList.contains('active')) renderBoard();
+        handleHash();
+      }, function(){ handleHash(); });
+    }).catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>
